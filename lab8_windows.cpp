@@ -9,26 +9,26 @@
 
 using namespace std;
 
-const int W = 4;         // Greutate maxima pe pod (tone)
-const int K = 3;         // Maxim K masini din sens opus inaintea unei masini care asteapta
-const int P = 1;         // Maxim P masini din acelasi sens venite ulterior care pot depasi
-const int NUM_CARS = 60; // Minim 50 conform cerintei (<= 64 limita WaitForMultipleObjects)
+const int W = 4;
+const int K = 3;
+const int P = 1;
+const int NUM_CARS = 60;
 
 struct CarReq {
     int id;
-    int dir;                // 0 = N, 1 = S
-    int weight;             // 1..3 tone
-    int opp_entered;        // Cate masini din sens opus au intrat de cand asteapta
-    int same_entered_after; // Cate masini din acelasi sens (venite dupa ea) au depasit-o
-    HANDLE sem;             // Semafor Win32 privat (initializat cu 0)
+    int dir;
+    int weight;
+    int opp_entered;
+    int same_entered_after;
+    HANDLE sem;
 };
 
-HANDLE mtx;                 // Semafor Win32 binar (initializat cu 1)
-int active_dir = -1;        // -1 = pod liber, 0 = N, 1 = S
-int active_count = 0;       // Numar masini pe pod
-int active_weight = 0;      // Greutate totala curenta pe pod
-int last_dir = 1;           // Ultimul sens activ
-vector<CarReq*> wait_q[2];  // Cozi de asteptare pe sensuri
+HANDLE mtx;
+int active_dir = -1;
+int active_count = 0;
+int active_weight = 0;
+int last_dir = 1;
+vector<CarReq*> wait_q[2];
 
 ofstream log_file;
 auto start_time = chrono::steady_clock::now();
@@ -53,17 +53,15 @@ void log_event(int id, int dir, int weight, const string& ev, int bridge_w) {
 bool can_enter(int dir, int idx) {
     CarReq* c = wait_q[dir][idx];
 
-    if (active_count > 0 && active_dir != dir) return false; // Regula a)
-    if (active_weight + c->weight > W) return false;         // Regula b)
+    if (active_count > 0 && active_dir != dir) return false;
+    if (active_weight + c->weight > W) return false;
 
-    // Regula f)
     int opp = 1 - dir;
     bool my_head_starved = (!wait_q[dir].empty() && wait_q[dir][0]->opp_entered >= K);
     bool opp_head_starved = (!wait_q[opp].empty() && wait_q[opp][0]->opp_entered >= K);
     if (opp_head_starved && !my_head_starved) return false;
     if (opp_head_starved && my_head_starved && active_count == 0 && dir == last_dir) return false;
 
-    // Regula g)
     for (int j = 0; j < idx; ++j) {
         if (wait_q[dir][j]->same_entered_after >= P) return false;
     }
@@ -106,7 +104,6 @@ void enter_bridge(CarReq* c) {
     int my_idx = (int)wait_q[c->dir].size();
     wait_q[c->dir].push_back(c);
 
-    // Regula e)
     if (can_enter(c->dir, my_idx)) {
         admit_car(c->dir, my_idx);
         ReleaseSemaphore(mtx, 1, nullptr);
